@@ -16,16 +16,16 @@ function setup({ eligibility = ok, version = '0.6.0', checkResult = { updateInfo
     downloadUpdate: async () => { calls.download++; if (downloadError) throw downloadError; },
     quitAndInstall: (...args) => calls.install.push(args),
   };
-  const timers = [];
+  const timers = [], clock = { time: Date.now() };
   const updater = createUpdater({
     app: { getVersion: () => version, getPath: () => directory },
     dialog: { showMessageBox: async options => { calls.dialogs.push(options); return { response: answer }; } },
     eligibility, loadAutoUpdater: () => engine,
     setTimer: (fn, ms) => { const timer = { fn, ms, unref() {} }; timers.push(timer); return timer; },
     clearTimer: timer => { if (timer) timer.cleared = true; },
-    prefsFile: path.join(directory, 'updates.json'),
+    prefsFile: path.join(directory, 'updates.json'), now: () => clock.time,
   });
-  return { updater, calls, engine, timers, directory, done: () => fs.rmSync(directory, { recursive: true, force: true }) };
+  return { updater, calls, engine, timers, clock, directory, done: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
 
 test('versions compare numerically and pre-releases are not versions', () => {
@@ -113,6 +113,20 @@ test('GitHub rate limiting backs off for an hour', async t => {
   assert.equal((await s.updater.check()).status, 'rate-limited');
   assert.equal((await s.updater.check()).status, 'rate-limited');
   assert.equal(s.calls.check, 1);
+});
+
+test('the next automatic check is six hours away by the clock, even if the computer slept', async t => {
+  const s = setup({ checkResult: { updateInfo: { version: '0.6.0' } } });
+  t.after(s.done);
+  const step = async (index, ms) => { s.clock.time += ms; s.timers[index].fn(); for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve)); };
+  s.updater.start();
+  await step(0, 30_000);
+  assert.equal(s.calls.check, 1);
+  assert.equal(s.timers[1].ms, 15 * 60 * 1000);
+  await step(1, 6 * 60 * 60 * 1000 - 1);
+  assert.equal(s.calls.check, 1, 'not due yet');
+  await step(2, 1);
+  assert.equal(s.calls.check, 2);
 });
 
 test('the first automatic check is delayed, can be turned off, and the choice is remembered', async t => {

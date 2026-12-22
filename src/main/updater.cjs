@@ -15,6 +15,7 @@ const { spawnSync } = require('node:child_process');
 
 const FIRST_CHECK_MS = 30 * 1000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const STEP_MS = 15 * 60 * 1000; // timers stop while the computer sleeps, so the wait is taken in steps against the clock
 
 /** "1.2.3" or "v1.2.3" as [1, 2, 3]; null for anything else (a pre-release suffix is not a version we offer). */
 function parseVersion(text) {
@@ -194,11 +195,16 @@ function createUpdater({
     clearTimer(timer);
     timer = null;
     if (disposed || !automatic || !supported) return;
-    timer = setTimer(() => {
-      timer = null;
-      void check().finally(() => schedule(CHECK_EVERY_MS));
-    }, Math.max(delay, backoffUntil - now()));
-    timer.unref?.();
+    const due = now() + Math.max(delay, backoffUntil - now());
+    const wait = () => {
+      timer = setTimer(() => {
+        timer = null;
+        if (now() < due) wait();
+        else void check().finally(() => schedule(CHECK_EVERY_MS));
+      }, Math.min(due - now(), STEP_MS));
+      timer.unref?.();
+    };
+    wait();
   }
 
   function start() {
