@@ -146,7 +146,8 @@ function interceptClose(event) {
 
 function openWindow() {
   if (mainWindow) return mainWindow;
-  const icon = path.join(APP_ROOT, 'assets/icons/desktop/icon.png');
+  // Windows takes the picture of the size it needs from the .ico; from the .png it shrinks 1024 px and blurs the letters.
+  const icon = path.join(APP_ROOT, process.platform === 'win32' ? 'assets/icons/windows/icon.ico' : 'assets/icons/desktop/icon.png');
   const window = new BrowserWindow({
     title: 'KinoMind', width: 1420, height: 920, minWidth: 830, minHeight: 580,
     show: false, autoHideMenuBar: !MAC,

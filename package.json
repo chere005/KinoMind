@@ -79,7 +79,7 @@
       }
     ],
     "win": {
-      "icon": "assets/icons/desktop/icon.png",
+      "icon": "assets/icons/windows/icon.ico",
       "target": [
         {
           "target": "nsis",
