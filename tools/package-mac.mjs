@@ -64,7 +64,8 @@ export function verifyAppPayload(app) {
 export function verifyUniversalApp(app) {
   verifyAppPayload(app);
   for (const binary of ['MacOS/KinoMind', 'Frameworks/Electron Framework.framework/Electron Framework']) {
-    execFileSync('lipo', [join(app, 'Contents', binary), '-verify_arch', ...macArchitectures]);
+    // One at a time: lipo in Xcode 27.3 takes a second architecture for another file.
+    for (const architecture of macArchitectures) execFileSync('lipo', [join(app, 'Contents', binary), '-verify_arch', architecture]);
   }
 }
 
