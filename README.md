@@ -2,6 +2,8 @@
 
 A screenplay writer that is basically just a Fountain file editor. Local-first, with one continuous page, a scene outline and a focus mode.
 
+![The KinoMind editor: a screenplay page, with its scenes on the left and element types on the right](docs/screenshots/editor.webp)
+
 KinoMind was called ScriptMind through 0.5.0.
 
 ## Quick start / Install
