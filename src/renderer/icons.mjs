@@ -30,6 +30,7 @@ const paths = {
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
   timestamp: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
   note: '<path d="M20 14V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7Zm0 0h-5a2 2 0 0 0-2 2v5M8 8h8m-8 4h5"/>',
+  boneyard: '<path d="M4 6h16M4 10h6m4 0h6M4 14h6m4 0h6M4 18h16M4 21 20 3"/>',
   trash: '<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/>',

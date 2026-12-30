@@ -19,7 +19,7 @@ Installed copies keep themselves current. KinoMind looks for a newer release sho
 
 Open a screenplay from the project name in the title bar. A first-run sample shows the core element types and how they read in a draft.
 
-- Select an element type in the right panel or the toolbar. Within the editor, Tab and Shift-Tab cycle types. Option-1 through Option-9 and Option-0 select them directly.
+- Select an element type in the right panel or the toolbar. Within the editor, Tab and Shift-Tab cycle types. Option-1 through Option-9 and Option-0 select the first ten directly. The last type, Boneyard, is for text you want to keep out of the script.
 - Enter advances to the next element. A character cue or parenthetical leads into dialogue. Shift-Enter inserts a line break inside the current element.
 - Build a scene from a setting, location, and time of day. The insert panel also adds timestamps and writer’s notes. Edit the title and byline by clicking the paper heading.
 - Use Command-F to find text and Command-Shift-F to enter focus mode. Escape closes search or leaves focus mode.
@@ -32,11 +32,15 @@ When an open Fountain file changes in another editor, KinoMind pauses autosave a
 
 Choose **Fountain** to export a standalone screenplay or **KinoMind pair** to export both files together. Keep the pair together and import either file for a complete copy in KinoMind. You can also import standalone Fountain, plain text, and older `.scriptmind` files (the companion's name before 0.4.0, and the earlier single-file drafts). KinoMind converts older library drafts to `.scpm` pairs when you open them and keeps a legacy copy of single-file drafts for recovery.
 
-PDF and Final Draft FDX exports are available in the same dialog. PDF can include a title page, scene numbers, and writer’s notes.
+PDF and Final Draft FDX exports are available in the same dialog. PDF can include a title page, scene numbers, and writer’s notes. When a PDF or Final Draft file cannot hold something, the dialog names it before you export.
 
 The library keeps the previous saved version in `~/Documents/KinoMind/Recovery`. Deleted drafts move to `~/Documents/KinoMind/Recently Deleted` with their files together. Import a deleted draft’s Fountain file to recover it as a new draft.
 
-Fountain exchange covers the screenplay elements available in the editor. Inline rich styling, dual dialogue layout, and manual page breaks do not have dedicated editing controls. Page counts in the editor are estimates.
+Importing a Fountain file keeps its whole title page, with every field in its order, and its boneyard (text between `/*` and `*/`). Both are written back when KinoMind saves or exports Fountain. A boneyard never appears in a PDF, a Final Draft file or the counts. A boneyard inside a line moves to the end of that line. Sections, synopses and page breaks appear as notes and stay plain Fountain lines in the file; a page break also starts a new page in the PDF. A file must be UTF-8 text; KinoMind refuses anything else instead of changing its letters.
+
+The `.scpm` file of a screenplay with extra title page fields or a boneyard needs KinoMind newer than 0.10.0; older versions refuse it instead of dropping them.
+
+Inline rich styling, dual dialogue layout, lyrics and page breaks do not have dedicated editing controls. Page counts in the editor are estimates.
 
 ## Development
 
@@ -44,7 +48,7 @@ Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm
 
 On macOS, `npm run package:mac` creates an ad-hoc-signed universal development app in `dist/KinoMind-darwin-universal`. The packaging checks run on Apple silicon with Rosetta so both architectures can load a sample screenplay.
 
-For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. Set `KINO_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `KINO_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
+For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. It runs `npm test` before it builds. Set `KINO_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `KINO_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 
 ### Windows installer and updates
 

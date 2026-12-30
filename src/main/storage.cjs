@@ -1,5 +1,6 @@
 'use strict';
 
+const { isUtf8 } = require('node:buffer');
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -9,11 +10,13 @@ const EXTENSION = '.scpm';
 const LEGACY_EXTENSION = '.scriptmind';
 const FOUNTAIN_EXTENSION = '.fountain';
 const METADATA_FORMATS = new Set(['kinomind-metadata', 'scriptmind-metadata']);
+const METADATA_VERSION = 2;
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 class InvalidDocumentError extends Error {}
 class NewerDocumentError extends Error {}
+class EncodingError extends Error {}
 
 function validId(id) {
   if (typeof id !== 'string' || !DOCUMENT_ID.test(id)) throw new TypeError('Invalid screenplay ID.');
@@ -80,11 +83,18 @@ async function readDocumentFile(file) {
     if (!stats.isFile() || stats.size > MAX_DOCUMENT_BYTES) {
       throw new Error('Choose a screenplay file smaller than 32 MB.');
     }
-    const bytes = await handle.readFile({ encoding: 'utf8' });
-    return { bytes, modifiedAt: stats.mtime.toISOString() };
+    const raw = await handle.readFile();
+    // Decoding anything else would replace or drop letters, and the next save would keep the damage.
+    const plain = isUtf8(raw) && !raw.includes(0);
+    return { bytes: raw.toString('utf8'), modifiedAt: stats.mtime.toISOString(), ...(!plain && { raw }) };
   } finally {
     await handle.close();
   }
+}
+
+function requirePlainText(file) {
+  if (file?.raw) throw new EncodingError('This file is not plain UTF-8 text. Save it as UTF-8 in another editor, then open it again.');
+  return file;
 }
 
 function decodeNative(bytes, normalizeDocument, expectedId) {
@@ -119,10 +129,11 @@ function companionKind(file) {
   } catch {
     return 'unreadable';
   }
-  if (Number.isInteger(value?.version) && value.version > 1) {
+  const metadata = METADATA_FORMATS.has(value?.format);
+  if (Number.isInteger(value?.version) && value.version > (metadata ? METADATA_VERSION : 1)) {
     throw new NewerDocumentError('This screenplay needs a newer version of KinoMind.');
   }
-  if (METADATA_FORMATS.has(value?.format)) return 'metadata';
+  if (metadata) return 'metadata';
   return value?.version === 1 && Array.isArray(value.blocks) ? 'legacy' : 'unreadable';
 }
 
@@ -201,12 +212,14 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
   async function decodeVersion(id, files, allowRecoveryMetadata = false) {
     const { fountain, companion } = files;
     const kind = companionKind(companion);
+    requirePlainText(fountain);
     if (!fountain && (!companion || kind === 'metadata')) {
       throw Object.assign(new Error('This screenplay is missing from the library.'), { code: 'ENOENT' });
     }
     if (!fountain || kind === 'legacy') {
       let document;
       try {
+        if (companion.raw) throw new InvalidDocumentError('KinoMind could not read this screenplay file.');
         document = decodeNative(companion.bytes, normalizeDocument, id);
       } catch (error) {
         if (!fountain || !(error instanceof InvalidDocumentError)) throw error;
@@ -258,7 +271,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
       await removeOptional(stem + LEGACY_EXTENSION);
       await atomicWrite(stem + FOUNTAIN_EXTENSION, files.fountain.bytes);
     } else if (files.companion && (!active || active.recovered)) {
-      await atomicWrite(damagedPath(id), files.companion.bytes);
+      await atomicWrite(damagedPath(id), files.companion.raw ?? files.companion.bytes);
     }
   }
 
@@ -310,7 +323,7 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
           if (error.code === 'ENOENT') continue;
           const stem = primaryStem(id);
           const info = await fs.stat(stem + FOUNTAIN_EXTENSION).catch(() => null) ?? await fs.stat(stem + EXTENSION).catch(() => null) ?? await fs.stat(stem + LEGACY_EXTENSION).catch(() => null);
-          if (info) documents.push({ id, title: 'Unreadable screenplay', author: '', modifiedAt: info.mtime.toISOString(), unreadable: true });
+          if (info) documents.push({ id, title: 'Unreadable screenplay', author: '', modifiedAt: info.mtime.toISOString(), unreadable: true, ...(error instanceof EncodingError && { problem: error.message }) });
         }
       }
       return documents.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
@@ -354,18 +367,18 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
         active = await readActive(id, files);
       } catch (error) {
         if (error.code === 'ENOENT') return { removed: false };
-        if (!(error instanceof InvalidDocumentError || error instanceof NewerDocumentError)) throw error;
+        if (![InvalidDocumentError, NewerDocumentError, EncodingError].some(type => error instanceof type)) throw error;
       }
       const date = new Date().toISOString().slice(0, 10);
       const title = active?.document.title ?? 'Screenplay';
       const destination = path.join(recentlyDeleted, `${safeFilename(title)} — ${date} — ${randomUUID()}`);
       const pair = active && (!files.fountain || active.legacy)
         ? encodePair(active.document)
-        : { fountain: files.fountain?.bytes, metadata: active?.metadata ?? files.companion?.bytes };
+        : { fountain: files.fountain?.raw ?? files.fountain?.bytes, metadata: active?.metadata ?? files.companion?.bytes };
 
       let keepDeletedCopy = false;
       try {
-        if (active?.recovered && files.companion) await atomicWrite(damagedPath(id), files.companion.bytes);
+        if (active?.recovered && files.companion) await atomicWrite(damagedPath(id), files.companion.raw ?? files.companion.bytes);
         if (pair.metadata !== undefined) await atomicWrite(destination + EXTENSION, pair.metadata);
         if (pair.fountain !== undefined) await atomicWrite(destination + FOUNTAIN_EXTENSION, pair.fountain);
         await removeCompanion(stem);
@@ -397,4 +410,4 @@ function createStore(root, { normalizeDocument, encodePair, decodePair, pairMeta
   return { list, load, save, remove, ensureLibrary, reservedDirectories: [scripts, recovery, recentlyDeleted] };
 }
 
-module.exports = { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, createStore, decodeNative, readDocumentFile, safeFilename };
+module.exports = { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, createStore, decodeNative, readDocumentFile, readOptional, requirePlainText, safeFilename };

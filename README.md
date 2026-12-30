@@ -22,7 +22,7 @@ The Mac app is signed and notarized. The Windows installer is not code signed; i
 - Every screenplay element a key away: Tab cycles types, Enter moves to the next one.
 - A scene and note outline beside the page, and a focus mode.
 - Drafts save by themselves as plain-text `.fountain` files, with recovery copies.
-- Import Fountain and plain text; export Fountain, PDF and Final Draft FDX.
+- Import Fountain and plain text, with the whole title page and boneyard kept; export Fountain, PDF and Final Draft FDX.
 - No account and no cloud.
 
 ## Tech stack

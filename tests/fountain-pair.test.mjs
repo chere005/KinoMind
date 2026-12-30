@@ -36,6 +36,16 @@ test('paired files are a readable Fountain screenplay plus text-free JSON metada
   assert.deepEqual(encodePair(document), { fountain, metadata });
 });
 
+test('only a screenplay with a title page, a boneyard or an escaped asterisk needs the newer metadata', () => {
+  const version = document => inspectPairMetadata(encodePair(document).metadata).version;
+  assert.equal(version(screenplay([['action', 'Rain.'], ['note', '# Act']], { title: 'A', author: 'B' })), 1);
+  assert.equal(version(screenplay([['boneyard', 'Cut.']])), 2);
+  assert.equal(version(screenplay([['action', '\\*9']])), 2);
+  const sourced = screenplay([['action', 'Rain.']], { title: 'A', titlePage: [{ key: 'Source', value: 'A novel' }] });
+  assert.equal(version(sourced), 2);
+  assert.doesNotMatch(encodePair(sourced).metadata, /Source|novel/);
+});
+
 test('KinoMind accepts original ScriptMind sidecars and standalone Fountain markers', () => {
   const draft = screenplay([['action', 'A door opens.']]);
   const { fountain, metadata } = encodePair(draft);
@@ -51,6 +61,8 @@ test('KinoMind accepts interrupted ScriptMind migrations', () => {
   const draft = screenplay([['shot', 'WIDE'], ['action', 'A door opens.']]);
   const { fountain, metadata } = encodePair(draft);
   assert.equal(isPairMetadata(metadata.replace('kinomind-metadata', 'scriptmind-metadata')), true);
+  const marked = screenplay([['note', '# Act One'], ['action', '~la\nShe types \\*9\\*.']], { title: 'Marks' });
+  assert.equal(matchesMigration(marked, 'Title: Marks\n\n[[# Act One]]\n\n!~la\n!She types \\\\*9\\\\*.\n'), true);
   assert.equal(matchesMigration(draft, fountain.replace('[[KinoMind shot]]', '[[ScriptMind shot]]')), true);
 });
 
@@ -106,7 +118,7 @@ test('invalid, overlapping and out-of-range metadata falls back to Fountain', ()
   const { fountain, metadata } = encodePair(document);
   for (const invalid of [
     '{', '{}', metadata.replace('kinomind-metadata', 'other-format'),
-    metadata.replace('"version":1', '"version":2'),
+    metadata.replace('"version":1', '"version":3'),
     JSON.stringify({ ...JSON.parse(metadata), blocks: [{ id: 'bad', type: 'note', ranges: [[0, 3]] }] }),
     JSON.stringify({ ...JSON.parse(metadata), blocks: [{ id: 'outside', type: 'note', ranges: [[fountain.length + 1, 3]] }] }),
     JSON.stringify({ ...JSON.parse(metadata), blocks: [{ id: 'unknown', type: 'made-up', ranges: [[fountain.length, 0]] }] }),

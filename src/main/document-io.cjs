@@ -3,7 +3,7 @@
 const { BrowserWindow, dialog, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, safeFilename } = require('./storage.cjs');
+const { EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, atomicWrite, decodeNative, readDocumentFile, readOptional, requirePlainText, safeFilename } = require('./storage.cjs');
 
 const FORMATS = Object.freeze({
   kinomind: 'KinoMind Screenplay Pair', fountain: 'Fountain Screenplay', fdx: 'Final Draft Screenplay', pdf: 'PDF Document',
@@ -144,7 +144,7 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
     if (!file) return null;
     const extension = path.extname(file).toLowerCase();
     if (![EXTENSION, LEGACY_EXTENSION, FOUNTAIN_EXTENSION, '.txt'].includes(extension)) throw new Error('Choose an KinoMind, Fountain, or plain text screenplay.');
-    const { bytes } = await readDocumentFile(file);
+    const { bytes } = requirePlainText(await readDocumentFile(file));
     const fallbackTitle = path.basename(file, path.extname(file));
     if (extension === '.txt') return core.importFountain(bytes, fallbackTitle);
 
@@ -164,8 +164,8 @@ function createDocumentIO({ getWindow, library, core, documentsPath, testing }) 
         legacyError = error;
       }
     }
-    const fountain = await optionalText(companionPath(file, FOUNTAIN_EXTENSION));
-    if (fountain !== undefined) return codec.decodePair(fountain, bytes, { id, fallbackTitle });
+    const source = requirePlainText(await readOptional(companionPath(file, FOUNTAIN_EXTENSION)));
+    if (source) return codec.decodePair(source.bytes, bytes, { id, fallbackTitle });
     if (legacyError) throw legacyError;
     throw new Error(`KinoMind could not find ${fallbackTitle}${FOUNTAIN_EXTENSION}. Keep it beside its .scpm companion, or import the Fountain file.`);
   }

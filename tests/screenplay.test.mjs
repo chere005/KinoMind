@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  BLOCK_TYPES, TYPE_ORDER, createBlock, createDocument, exportFDX, exportFountain, formatParenthetical,
+  BLOCK_TYPES, TYPE_ORDER, createBlock, createDocument, exportFDX, formatParenthetical,
   getStats, importFountain, inferBlockType, nextBlockType, normalizeDocument, splitSceneHeading,
 } from '../src/core/screenplay.mjs';
+import { encodePair } from '../src/core/fountain-pair.mjs';
 
 const elements = (document) => document.blocks.map(({ type, text }) => [type, text]);
 const script = (blocks, metadata) => createDocument({ ...metadata, blocks: blocks.map(([type, text]) => createBlock(type, text)) });
@@ -84,7 +85,7 @@ test('Fountain import recognizes title pages, dialogue continuity, notes, scene 
     ['note', 'Find a practical effect.'], ['character', 'NIA (into the radio)'],
     ['dialogue', 'I heard you.\n\nCan you still hear me?'], ['parenthetical', '(quietly)'],
     ['dialogue', 'Do you copy?'], ['character', 'JULES (off-screen) ^'], ['dialogue', 'I copy.'],
-    ['transition', 'CUT TO:'], ['title', 'THE END'],
+    ['boneyard', '\nEXT. DELETED SCENE - DAY\n'], ['transition', 'CUT TO:'], ['title', 'THE END'],
   ]);
   assert.deepEqual(splitSceneHeading(document.blocks[0].text), { text: 'int. communications room - night', number: '4B' });
   assert.deepEqual(splitSceneHeading('INT. AHMED’S HOUSE - NIGHT #I-1. #'), { text: 'INT. AHMED’S HOUSE - NIGHT #I-1. #', number: null });
@@ -98,7 +99,7 @@ test('Fountain keeps the script, production details, multiline action, and notes
     ['character', 'MacLeod'], ['parenthetical', '(whispering)'], ['dialogue', 'Wait!\n\nDo you hear that?'],
     ['transition', 'FADE OUT.'], ['note', 'Check the timing ]].\n\nWhole-team notes \\ post.'],
   ], { title: 'The Last Broadcast', author: 'Alex & Rene' });
-  const fountain = exportFountain(document);
+  const fountain = encodePair(document).fountain;
   assert.match(fountain, /^Title: The Last Broadcast\nCredit: Written by\nAuthor: Alex & Rene/m);
   assert.match(fountain, /\n\.THE CRANE VIEW\n/);
   assert.match(fountain, /\n@MacLeod\n\(whispering\)\nWait!\n {2}\nDo you hear that\?/);
@@ -112,7 +113,7 @@ test('Fountain keeps the script, production details, multiline action, and notes
 
 test('Fountain preserves standalone notes resembling markers and treats unfinished markers as text', () => {
   const document = script([['note', 'ScriptMind shot'], ['note', 'ScriptMind undefined'], ['action', 'The scene ends.']]);
-  assert.deepEqual(elements(importFountain(exportFountain(document))), elements(document));
+  assert.deepEqual(elements(importFountain(encodePair(document).fountain)), elements(document));
   const unfinished = '[['.repeat(10000) + 'check this later';
   assert.deepEqual(elements(importFountain(unfinished)), [['action', unfinished]]);
 });

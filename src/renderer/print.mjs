@@ -1,4 +1,4 @@
-import { BLOCK_TYPES, formatParenthetical, splitSceneHeading } from '../core/screenplay.mjs';
+import { BLOCK_TYPES, coverPage, formatParenthetical, splitSceneHeading } from '../core/screenplay.mjs';
 
 const ENTITIES = Object.freeze({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' });
 const UPPERCASE_TYPES = new Set(['scene', 'character', 'transition', 'shot']);
@@ -65,6 +65,7 @@ const PRINT_STYLES = `
   .screenplay :is(.scene, .shot, .character, .parenthetical, .title, .timestamp) { break-after: avoid-page; }
   .screenplay :is(.scene, .shot, .character, .parenthetical, .title, .timestamp) + .note { break-after: avoid-page; }
   .screenplay p:last-child { break-after: auto; }
+  .screenplay .page-break { break-before: page; }
   .character { margin-left: 2.2in; }
   .dialogue { margin-left: 1in; margin-right: 1.5in; }
   .parenthetical { margin-left: 1.6in; margin-right: 1.6in; }
@@ -88,15 +89,21 @@ function sceneLabels(number) {
 
 export function buildPrintHtml(doc, { titlePage = true, sceneNumbers = false, includeNotes = false } = {}) {
   const title = escapeHtml(doc.title?.trim() || 'Untitled Screenplay');
-  const author = doc.author?.trim();
-  const byline = author ? `<p class="byline">Written by</p><p>${escapeHtml(author)}</p>` : '';
-  const cover = titlePage ? `<header class="cover"><h1>${title}</h1>${byline}</header>` : '';
+  const page = coverPage(doc);
+  const byline = [page.credit.trim(), page.author.trim()].filter(Boolean)
+    .map((text, index) => `<p${index ? '' : ' class="byline"'}>${escapeHtml(text)}</p>`).join('');
+  const cover = titlePage ? `<header class="cover"><h1>${escapeHtml(page.title?.trim() || 'Untitled Screenplay')}</h1>${byline}</header>` : '';
   let sceneIndex = 0;
+  let pageBreak = false;
   const paragraphs = [];
 
   for (const block of doc.blocks) {
     let text = block.text;
-    if (!text.trim() || (block.type === 'note' && !includeNotes)) continue;
+    if (block.type === 'note' && /^={3,}$/.test(text.trim())) {
+      pageBreak = true;
+      continue;
+    }
+    if (!text.trim() || block.type === 'boneyard' || (block.type === 'note' && !includeNotes)) continue;
 
     const type = Object.hasOwn(BLOCK_TYPES, block.type) ? block.type : 'action';
     let labels = '';
@@ -110,7 +117,8 @@ export function buildPrintHtml(doc, { titlePage = true, sceneNumbers = false, in
     if (type === 'note') text = `[Note: ${text}]`;
     if (UPPERCASE_TYPES.has(type)) text = text.toUpperCase();
 
-    paragraphs.push(`<p class="${type}">${labels}${escapeHtml(text)}</p>`);
+    paragraphs.push(`<p class="${type}${pageBreak ? ' page-break' : ''}">${labels}${escapeHtml(text)}</p>`);
+    pageBreak = false;
   }
 
   const screenplay = paragraphs.length ? `<main class="screenplay">${paragraphs.join('\n')}</main>` : '';

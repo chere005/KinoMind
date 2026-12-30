@@ -1,4 +1,4 @@
-import { BLOCK_TYPES, createBlock, createDocument, getStats, normalizeDocument, splitSceneHeading, TYPE_ORDER } from '../core/screenplay.mjs';
+import { BLOCK_TYPES, coverPage, createBlock, createDocument, getStats, leftOut, normalizeDocument, splitSceneHeading, TYPE_ORDER } from '../core/screenplay.mjs';
 import { createEditor } from './editor.mjs';
 import { fillIcons, icon } from './icons.mjs';
 import { buildPrintHtml } from './print.mjs';
@@ -59,8 +59,10 @@ function makeButton(text, className, glyph) {
 function makeElementButton(type, index) {
   const button = makeButton('', 'element-button');
   button.dataset.element = type;
-  button.title = `Change to ${displayType(type)} · ${alt}${(index + 1) % 10}`;
-  button.innerHTML = `<span>${icon(type)}</span><span>${displayType(type)}</span><kbd>${alt}${(index + 1) % 10}</kbd>`;
+  // Ten digits, so an eleventh type has no shortcut.
+  const shortcut = index < 10 ? `${alt}${(index + 1) % 10}` : '';
+  button.title = `Change to ${displayType(type)}${shortcut && ` · ${shortcut}`}`;
+  button.innerHTML = `<span>${icon(type)}</span><span>${displayType(type)}</span>${shortcut && `<kbd>${shortcut}</kbd>`}`;
   return button;
 }
 
@@ -349,7 +351,7 @@ function showTitle(newScript = false) {
         <label class="field"><span>Screenplay title</span><input name="title" placeholder="Untitled Screenplay" maxlength="180" autofocus></label>
         <label class="field"><span>Written by</span><input name="author" placeholder="Name or pen name" maxlength="140"></label>
       </div>
-      ${formStatus}
+      <p class="dialog-hint" id="title-page-fields" hidden></p>${formStatus}
       <div class="dialog-actions">${cancelButton}<button class="primary-button" type="submit">${newScript ? 'Create screenplay' : 'Apply'}</button></div>
     </form>`);
   const form = formHandler(async data => {
@@ -369,6 +371,9 @@ function showTitle(newScript = false) {
     form.elements.title.value = current.title;
     form.elements.author.value = current.author;
     form.elements.title.select();
+    const kept = coverPage(current).omitted;
+    get('title-page-fields').hidden = !kept.length;
+    get('title-page-fields').textContent = `Kept in the Fountain file: ${kept.join(', ')}.`;
   }
 }
 
@@ -409,7 +414,7 @@ async function importScript() {
 }
 
 function formatModified(row) {
-  if (row.unreadable) return 'File needs recovery';
+  if (row.unreadable) return row.problem ?? 'File needs recovery';
   if (row.recovered) return 'Previous saved version';
   if (row.id === current?.id) return 'Open screenplay';
   const date = new Date(row.modifiedAt);
@@ -594,7 +599,8 @@ function showExport() {
         <label><input name="numbers" type="checkbox"> Show scene numbers</label>
         <label><input name="notes" type="checkbox"> Include writer’s notes</label>
       </div>
-      <p class="dialog-hint" id="export-description">US Letter screenplay PDF.</p>${formStatus}
+      <p class="dialog-hint" id="export-description">US Letter screenplay PDF.</p>
+      <p class="dialog-hint" id="export-left-out" role="status" hidden></p>${formStatus}
       <div class="dialog-actions">${cancelButton}<button type="submit" class="primary-button" id="export-submit">Export file</button></div>
     </form>`);
   const descriptions = {
@@ -617,12 +623,19 @@ function showExport() {
     closeDialog();
     notify(`Exported ${{ pdf: 'PDF', fountain: 'Fountain', fdx: 'Final Draft', kinomind: 'KinoMind pair' }[format]}`, false, result.path);
   });
-  form.addEventListener('change', () => {
-    const format = new FormData(form).get('format');
+  function describe() {
+    const data = new FormData(form);
+    const format = data.get('format');
     form.querySelector('.export-options').hidden = format !== 'pdf';
     get('export-description').textContent = descriptions[format];
-    get('export-submit').textContent = format === 'kinomind' ? 'Export pair' : 'Export file';
-  });
+    const missing = leftOut(current, format, { titlePage: data.has('cover') });
+    get('export-left-out').hidden = !missing.length;
+    get('export-left-out').textContent = missing.length
+      ? `This file will leave out: ${missing.join('; ')}. A Fountain export keeps everything.` : '';
+    get('export-submit').textContent = missing.length ? 'Export without these' : format === 'kinomind' ? 'Export pair' : 'Export file';
+  }
+  form.addEventListener('change', describe);
+  describe();
 }
 
 function showShortcuts() {

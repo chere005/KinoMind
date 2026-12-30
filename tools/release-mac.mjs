@@ -169,6 +169,7 @@ async function prepare(source, previous) {
   }
   const { identity, team, keychain } = await signingIdentity();
   console.log(`Building KinoMind ${version} for Apple silicon and Intel with Developer ID.`);
+  await command('npm', ['test'], { stream: true });
   await command('npm', ['run', 'build'], { stream: true });
   const signedApp = await packageMac({ out: releaseDirectory, identity, keychain });
   const codeHash = await verifySignedApp(signedApp, team);

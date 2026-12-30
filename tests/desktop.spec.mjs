@@ -339,3 +339,90 @@ test('import a long Fountain draft, navigate, and move a script to Recently Dele
     return { KINO_MIND_TEST_IMPORT: fixture };
   });
 });
+
+test('an imported title page and boneyard survive editing and reopening, and exports name what they leave out', async () => {
+  const source = [
+    'Title: Low Tide', 'Credit: Story by', 'Author: Ada Bell', 'Source: A short story', 'Contact:', '    12 Example Road', '    555-0100',
+    'Draft date: 1/20/2027', 'Copyright: (c) 2027', 'Revision: Blue', 'Notes: For the reading', 'Episode Name: Pilot', '',
+    '===', '', '/* EXT. CUT SCENE - DAY */', '', '# Act One', '', 'INT. BOATHOUSE - NIGHT', '', 'The water drains away.', '', '===', '', 'ADA/* or Bo? */', 'Listen.', '',
+  ].join('\n');
+  const root = await mkdtemp(join(process.env.KINO_MIND_FIXTURES || tmpdir(), 'kinomind-desktop-'));
+  const exportsFolder = join(root, 'Exports');
+  const fixture = join(root, 'low-tide.fountain');
+  await writeFile(fixture, source);
+  const environment = { KINO_MIND_TEST_IMPORT: fixture, KINO_MIND_TEST_EXPORT_DIR: exportsFolder };
+  let app;
+  try {
+    const first = await start(root, environment);
+    app = first.app;
+    let { window } = first;
+    const editor = window.getByRole('textbox', { name: 'Screenplay editor' });
+    await window.getByRole('button', { name: 'Script library', exact: true }).click();
+    await window.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(window.getByRole('heading', { name: 'Low Tide' })).toBeVisible();
+    await expect(editor.locator('[data-type="boneyard"]')).toHaveText([' EXT. CUT SCENE - DAY ', ' or Bo? ']);
+    await captureThemes(window, 'boneyard');
+    const resize = (width, height) => app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), [width, height]);
+    await resize(830, 580);
+    await captureThemes(window, 'smallest-top');
+    const boneyardButton = window.locator('#element-buttons [data-element="boneyard"]');
+    await boneyardButton.scrollIntoViewIfNeeded();
+    await expect(boneyardButton).toBeInViewport({ ratio: 1 });
+    await captureThemes(window, 'smallest-elements');
+    await window.locator('button[data-command="formats"]').click();
+    await captureThemes(window, 'smallest-formats');
+    await window.keyboard.press('Escape');
+    await resize(1420, 920);
+    await editor.locator('[data-type="boneyard"]').first().click();
+    await expect(window.locator('#current-type')).toHaveText('Boneyard');
+    await editor.locator('[data-type="action"]').click();
+    await window.keyboard.press('End');
+    await window.keyboard.insertText(' Nobody moves.');
+    await window.getByRole('button', { name: 'Title page', exact: true }).click();
+    await expect(window.getByText('Kept in the Fountain file: Source, Contact, Draft date, Copyright, Revision, Notes, Episode Name.')).toBeVisible();
+    await captureThemes(window, 'title-page-fields');
+    await window.getByLabel('Screenplay title').fill('High Tide');
+    await window.getByRole('button', { name: 'Apply', exact: true }).click();
+    await app.close();
+    app = undefined;
+
+    const expected = source.replace('Low Tide', 'High Tide').replace('INT. B', '.INT. B').replace('The water drains away.', '!The water drains away. Nobody moves.').replace('ADA/', '@ADA/');
+    const second = await start(root, environment);
+    app = second.app;
+    ({ window } = second);
+    await expect(window.getByRole('heading', { name: 'High Tide' })).toBeVisible();
+    const dialog = window.getByRole('dialog');
+    const openExport = async format => {
+      await window.getByRole('button', { name: 'Export', exact: true }).click();
+      await window.getByRole('radio', { name: format, exact: true }).check();
+    };
+    for (const format of ['PDF', 'Final Draft']) {
+      await openExport(format);
+      await expect(dialog).toContainText('This file will leave out: Source, Contact, Draft date, Copyright, Revision, Notes and Episode Name from the title page; 2 boneyard comments.');
+      await captureThemes(window, `left-out-${format}`);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(830, 580));
+      await captureThemes(window, `smallest-left-out-${format}`);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1420, 920));
+      await window.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toBeHidden();
+    }
+    expect(await readdir(root)).not.toContain('Exports');
+    await openExport('Final Draft');
+    await window.getByRole('button', { name: 'Export without these' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await readFile(join(exportsFolder, 'High Tide.fdx'), 'utf8')).not.toMatch(/CUT SCENE|or Bo/);
+    await openExport('PDF');
+    await window.getByRole('button', { name: 'Export without these' }).click();
+    await expect(dialog).toBeHidden();
+    // The cover and two script pages: a page break before the first line adds no blank page.
+    expect((await readFile(join(exportsFolder, 'High Tide.pdf'), 'latin1')).match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3);
+    await openExport('Fountain');
+    await expect(dialog).not.toContainText('leave out');
+    await window.getByRole('button', { name: 'Export file' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await readFile(join(exportsFolder, 'High Tide.fountain'), 'utf8')).toBe(expected);
+  } finally {
+    if (app) await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
