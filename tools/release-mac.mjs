@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -98,6 +98,9 @@ async function signingIdentity() {
 }
 
 function notarizationArguments() {
+  const { ASC_KEY_ID: id, ASC_ISSUER_ID: issuer } = process.env;
+  // A locked screen hides the keychain profile; the App Store Connect key still works.
+  if (id && issuer) return ['--key', join(homedir(), '.appstoreconnect', 'private_keys', `AuthKey_${id}.p8`), '--key-id', id, '--issuer', issuer];
   const profile = (process.env.KINO_MIND_NOTARY_PROFILE ?? process.env.INK_MIND_NOTARY_PROFILE ?? process.env.SCRIPT_MIND_NOTARY_PROFILE) || process.env.APPLE_KEYCHAIN_PROFILE || 'DisplayMind';
   const keychain = (process.env.KINO_MIND_NOTARY_KEYCHAIN ?? process.env.INK_MIND_NOTARY_KEYCHAIN ?? process.env.SCRIPT_MIND_NOTARY_KEYCHAIN) || process.env.APPLE_KEYCHAIN;
   return ['--keychain-profile', profile, ...(keychain ? ['--keychain', keychain] : [])];

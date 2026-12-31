@@ -48,7 +48,7 @@ Use Node 22.12 or later. Run `npm ci` and `npx install-electron` once, then `npm
 
 On macOS, `npm run package:mac` creates an ad-hoc-signed universal development app in `dist/KinoMind-darwin-universal`. The packaging checks run on Apple silicon with Rosetta so both architectures can load a sample screenplay.
 
-For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. It runs `npm test` before it builds. Set `KINO_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `KINO_MIND_NOTARY_PROFILE` to select a notarytool keychain profile. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
+For a public build, run the preflight and then `npm run release:mac` from a clean committed tree on an Apple Silicon Mac. It runs `npm test` before it builds. Set `KINO_MIND_SIGN_IDENTITY` to select a Developer ID Application certificate and `KINO_MIND_NOTARY_PROFILE` to select a notarytool keychain profile; `ASC_KEY_ID` and `ASC_ISSUER_ID` instead use that App Store Connect key, which also works while the screen is locked. Use `npm run release:mac -- --verify` to check the notarized ZIP and its SHA-256 checksum before publishing them with the matching Git tag.
 
 ### Windows installer and updates
 
